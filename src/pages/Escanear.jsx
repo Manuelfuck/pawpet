@@ -28,17 +28,17 @@ function Escanear({ mascotas }) {
           setCargando(false)
         }
 
-        const mascotasConNariz = mascotas.filter(
+        const mascotasConFeatures = mascotas.filter(
           m => m.noseFeatures && m.noseFeatures.length > 0
         )
 
-        if (mascotasConNariz.length === 0) {
-          setError('No hay mascotas con nariz registrada todavia')
+        if (mascotasConFeatures.length === 0) {
+          setError('No hay mascotas registradas con patron visual todavia')
           setBuscando(false)
           return
         }
 
-        const matches = await findMatches(imgSrc, mascotasConNariz)
+        const matches = await findMatches(imgSrc, mascotasConFeatures)
         setResultados(matches)
 
         if (matches.length === 0) {
@@ -61,31 +61,32 @@ function Escanear({ mascotas }) {
     setCargando(false)
   }
 
-  const mascotasConNariz = mascotas.filter(
+  const mascotasConFeatures = mascotas.filter(
     m => m.noseFeatures && m.noseFeatures.length > 0
   )
 
   return (
     <div className="page">
       <div className="page-header">
-        <h1>Escanear Mascota</h1>
-        <p>Toma una foto de la nariz para identificar a la mascota</p>
+        <h1>Identificar Mascota</h1>
+        <p>Toma una foto y la IA buscara coincidencias con mascotas perdidas</p>
       </div>
 
       {/* Info */}
       {!foto && (
         <div className="scanner-info">
-          <div className="scanner-info-icon">👃</div>
-          <h3>Identificacion por nariz</h3>
+          <div className="scanner-info-icon">📸</div>
+          <h3>Identificacion por foto</h3>
           <p>
-            Toma una foto clara de la nariz de la mascota.
-            La IA comparara con {mascotasConNariz.length} nariz{mascotasConNariz.length !== 1 ? 'es' : ''} registrada{mascotasConNariz.length !== 1 ? 's' : ''}.
+            Toma una foto clara de la mascota. La IA analizara el color,
+            forma y apariencia visual para buscar coincidencias con
+            {mascotasConFeatures.length} mascota{mascotasConFeatures.length !== 1 ? 's' : ''} registrada{mascotasConFeatures.length !== 1 ? 's' : ''}.
           </p>
           <button
             className="btn btn-primary btn-lg"
             onClick={() => inputRef.current?.click()}
           >
-            Tomar foto de nariz
+            📷 Tomar foto
           </button>
         </div>
       )}
@@ -115,7 +116,7 @@ function Escanear({ mascotas }) {
       {buscando && !cargando && (
         <div className="scanner-loading">
           <div className="scanner-spinner"></div>
-          <h3>Buscando coincidencias...</h3>
+          <h3>Analizando imagen...</h3>
           <p>Comparando con mascotas registradas</p>
           <div className="scanner-progress">
             <div className="scanner-progress-bar"></div>
@@ -127,14 +128,14 @@ function Escanear({ mascotas }) {
       {foto && !buscando && (
         <div className="scanner-card">
           <div className="scanner-preview">
-            <img src={foto} alt="Nariz escaneada" className="scanner-img" />
+            <img src={foto} alt="Mascota escaneada" className="scanner-img" />
           </div>
           <div className="scanner-actions">
             <button
               className="btn btn-primary"
               onClick={() => inputRef.current?.click()}
             >
-              Escanear otra
+              📷 Escanear otra
             </button>
             <button className="btn btn-glass" onClick={limpiar}>
               Limpiar
@@ -166,6 +167,9 @@ function Escanear({ mascotas }) {
                   <div className="scan-result-info">
                     <h3>{r.nombre}</h3>
                     <p>{r.especie} {r.raza ? `· ${r.raza}` : ''}</p>
+                    {r.colorDetectado && (
+                      <p className="scan-color-info">Color detectado: {r.colorDetectado}</p>
+                    )}
                   </div>
                   <div className={`scan-match-badge ${r.porcentaje >= 70 ? 'high' : r.porcentaje >= 40 ? 'medium' : 'low'}`}>
                     {r.porcentaje}%
@@ -202,6 +206,12 @@ function Escanear({ mascotas }) {
                 <div className={`scan-status ${r.perdida ? 'perdida' : 'segura'}`}>
                   {r.perdida ? '🚨 PERDIDA' : '✅ Segura'}
                 </div>
+
+                {r.caracteristicas && (
+                  <div className="scan-caracteristicas">
+                    📝 {r.caracteristicas}
+                  </div>
+                )}
               </div>
             ))}
           </div>

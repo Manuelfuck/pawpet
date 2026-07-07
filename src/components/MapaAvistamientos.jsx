@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
-// Fix iconos de Leaflet (no carga los iconos por defecto)
+// Fix iconos de Leaflet
 delete L.Icon.Default.prototype._getIconUrl
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -11,7 +11,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 })
 
-// Icono rojo para mascotas perdidas
 const iconoPerdida = new L.Icon({
   iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
@@ -21,7 +20,6 @@ const iconoPerdida = new L.Icon({
   shadowSize: [41, 41]
 })
 
-// Icono azul para avistamientos
 const iconoAvistamiento = new L.Icon({
   iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
@@ -31,7 +29,6 @@ const iconoAvistamiento = new L.Icon({
   shadowSize: [41, 41]
 })
 
-// Componente para centrar el mapa
 function CentrarMapa({ center }) {
   const map = useMap()
   useEffect(() => {
@@ -43,12 +40,11 @@ function CentrarMapa({ center }) {
 }
 
 function MapaAvistamientos({ mascotas }) {
-  const [centro, setCentro] = useState([-33.4489, -70.6693]) // Santiago por defecto
+  const [centro, setCentro] = useState([-33.4489, -70.6693])
   const [cargando, setCargando] = useState(true)
   const [filtro, setFiltro] = useState('todos')
 
   useEffect(() => {
-    // Intentar centrar en la ubicacion del usuario
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -63,19 +59,25 @@ function MapaAvistamientos({ mascotas }) {
     }
   }, [])
 
-  const mascotasPerdidas = mascotas.filter(m => m.perdida && m.ubicacion)
+  // Filtrar mascotas perdidas que tengan coordenadas validas
+  const mascotasPerdidas = mascotas.filter(m => {
+    const info = m.perdidaInfo
+    return m.perdida && info && info.lat && info.lng && info.lat !== 0 && info.lng !== 0
+  })
 
-  // Recolectar todos los avistamientos
+  // Recolectar avistamientos
   const todosAvistamientos = []
   mascotas.forEach(m => {
     if (m.avistamientos && m.avistamientos.length > 0) {
       m.avistamientos.forEach(av => {
-        todosAvistamientos.push({
-          ...av,
-          nombreMascota: m.nombre,
-          especie: m.especie,
-          foto: m.foto
-        })
+        if (av.lat && av.lng && av.lat !== 0 && av.lng !== 0) {
+          todosAvistamientos.push({
+            ...av,
+            nombreMascota: m.nombre,
+            especie: m.especie,
+            foto: m.foto
+          })
+        }
       })
     }
   })
@@ -83,7 +85,7 @@ function MapaAvistamientos({ mascotas }) {
   const mostrarPerdidas = filtro === 'todos' || filtro === 'perdidas'
   const mostrarAvistamientos = filtro === 'todos' || filtro === 'avistamientos'
 
-  const emojiMap = { Perro: '🐶', Gato: '🐱', Ave: '🐦', Reptil: '🦎', Pez: '🐟', Otro: '🐾' }
+  const emojiMap = { Perro: '🐶', Gato: '🐱' }
 
   return (
     <div className="page">
@@ -136,49 +138,52 @@ function MapaAvistamientos({ mascotas }) {
             <CentrarMapa center={centro} />
 
             {/* Marcadores de mascotas perdidas */}
-            {mostrarPerdidas && mascotasPerdidas.map((mascota, i) => (
-              <Marker
-                key={`perdida-${i}`}
-                position={[mascota.ubicacion.lat, mascota.ubicacion.lng]}
-                icon={iconoPerdida}
-              >
-                <Popup>
-                  <div className="map-popup">
-                    <div className="map-popup-header perdida">
-                      🚨 PERDIDA
-                    </div>
-                    <div className="map-popup-body">
-                      {mascota.foto ? (
-                        <img src={mascota.foto} alt={mascota.nombre} className="map-popup-foto" />
-                      ) : (
-                        <div className="map-popup-emoji">{emojiMap[mascota.especie] || '🐾'}</div>
-                      )}
-                      <div>
-                        <strong>{mascota.nombre}</strong>
-                        <div className="map-popup-meta">
-                          {[mascota.especie, mascota.raza].filter(Boolean).join(' • ')}
+            {mostrarPerdidas && mascotasPerdidas.map((mascota) => {
+              const info = mascota.perdidaInfo
+              return (
+                <Marker
+                  key={`perdida-${mascota.id}`}
+                  position={[info.lat, info.lng]}
+                  icon={iconoPerdida}
+                >
+                  <Popup>
+                    <div className="map-popup">
+                      <div className="map-popup-header perdida">
+                        🚨 PERDIDA
+                      </div>
+                      <div className="map-popup-body">
+                        {mascota.foto ? (
+                          <img src={mascota.foto} alt={mascota.nombre} className="map-popup-foto" />
+                        ) : (
+                          <div className="map-popup-emoji">{emojiMap[mascota.especie] || '🐾'}</div>
+                        )}
+                        <div>
+                          <strong>{mascota.nombre}</strong>
+                          <div className="map-popup-meta">
+                            {[mascota.especie, mascota.raza].filter(Boolean).join(' • ')}
+                          </div>
+                          {info.direccion && (
+                            <div className="map-popup-addr">
+                              📍 {info.direccion}
+                            </div>
+                          )}
+                          {info.fecha && (
+                            <div className="map-popup-fecha">
+                              {tiempoTranscurrido(info.fecha)}
+                            </div>
+                          )}
                         </div>
-                        {mascota.ubicacion.direccion && (
-                          <div className="map-popup-addr">
-                            📍 {mascota.ubicacion.direccion}
-                          </div>
-                        )}
-                        {mascota.fechaPerdida && (
-                          <div className="map-popup-fecha">
-                            {tiempoTranscurrido(mascota.fechaPerdida)}
-                          </div>
-                        )}
                       </div>
                     </div>
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
+                  </Popup>
+                </Marker>
+              )
+            })}
 
             {/* Marcadores de avistamientos */}
-            {mostrarAvistamientos && todosAvistamientos.map((av, i) => (
+            {mostrarAvistamientos && todosAvistamientos.map((av) => (
               <Marker
-                key={`avistamiento-${i}`}
+                key={`av-${av.id}`}
                 position={[av.lat, av.lng]}
                 icon={iconoAvistamiento}
               >
@@ -210,7 +215,6 @@ function MapaAvistamientos({ mascotas }) {
             ))}
           </MapContainer>
 
-          {/* Leyenda */}
           <div className="map-leyenda">
             <div className="leyenda-item">
               <span className="leyenda-dot rojo"></span>

@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react'
-import { extractFeatures, isModelReady, loadModel } from '../utils/noseRecognition'
+import { useState, useRef, useEffect } from 'react'
+import { extractFeatures, isModelReady, loadModel, extraerColorDominante, nombreColor } from '../utils/noseRecognition'
 
 function RegistrarMascota({ onRegistrar, showToast }) {
   const [nombre, setNombre] = useState('')
@@ -10,22 +10,62 @@ function RegistrarMascota({ onRegistrar, showToast }) {
   const [foto, setFoto] = useState('')
   const [fotosExtra, setFotosExtra] = useState([])
   const [caracteristicas, setCaracteristicas] = useState('')
-  const [fotoNariz, setFotoNariz] = useState('')
   const [noseFeatures, setNoseFeatures] = useState(null)
   const [extrayendo, setExtrayendo] = useState(false)
-  const [narizError, setNarizError] = useState('')
+  const [colorDetectado, setColorDetectado] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [errors, setErrors] = useState({})
-  const narizRef = useRef(null)
   const fotosExtraRef = useRef(null)
+  const modeloCargado = useRef(false)
+
+  // Precargar modelo al abrir la pagina
+  useEffect(() => {
+    async function precargar() {
+      try {
+        if (!isModelReady()) {
+          await loadModel()
+        }
+        modeloCargado.current = true
+      } catch (err) {
+        console.log('Modelo se cargara al subir foto')
+      }
+    }
+    precargar()
+  }, [])
 
   function manejarFoto(e) {
     const archivo = e.target.files[0]
     if (archivo) {
       const reader = new FileReader()
-      reader.onloadend = () => setFoto(reader.result)
+      reader.onloadend = () => {
+        setFoto(reader.result)
+        extraerFeaturesAutomatico(reader.result)
+      }
       reader.readAsDataURL(archivo)
     }
+  }
+
+  async function extraerFeaturesAutomatico(imgSrc) {
+    setExtrayendo(true)
+    setNoseFeatures(null)
+    setColorDetectado('')
+
+    try {
+      if (!isModelReady()) {
+        await loadModel()
+      }
+
+      const features = await extractFeatures(imgSrc)
+      if (features && features.length > 0) {
+        setNoseFeatures(features)
+      }
+
+      const color = await extraerColorDominante(imgSrc)
+      setColorDetectado(nombreColor(color.r, color.g, color.b))
+    } catch (err) {
+      console.error('Error extrayendo features:', err)
+    }
+    setExtrayendo(false)
   }
 
   function manejarFotosExtra(e) {
@@ -57,44 +97,6 @@ function RegistrarMascota({ onRegistrar, showToast }) {
 
   function eliminarFotoExtra(index) {
     setFotosExtra(prev => prev.filter((_, i) => i !== index))
-  }
-
-  async function manejarFotoNariz(e) {
-    const archivo = e.target.files[0]
-    if (!archivo) return
-
-    const reader = new FileReader()
-    reader.onloadend = async () => {
-      const imgSrc = reader.result
-      setFotoNariz(imgSrc)
-      setNoseFeatures(null)
-      setNarizError('')
-      setExtrayendo(true)
-
-      try {
-        if (!isModelReady()) {
-          await loadModel()
-        }
-        const features = await extractFeatures(imgSrc)
-        if (features && features.length > 0) {
-          setNoseFeatures(features)
-        } else {
-          setNarizError('No se pudo extraer el patron')
-        }
-      } catch (err) {
-        console.error('Error nariz:', err)
-        setNarizError('Error al procesar la imagen')
-      }
-      setExtrayendo(false)
-    }
-    reader.readAsDataURL(archivo)
-  }
-
-  function limpiarNariz() {
-    setFotoNariz('')
-    setNoseFeatures(null)
-    setNarizError('')
-    setExtrayendo(false)
   }
 
   function validar() {
@@ -149,7 +151,7 @@ function RegistrarMascota({ onRegistrar, showToast }) {
       nombre: nombre.trim(),
       especie,
       raza: raza.trim(),
-      color: '',
+      color: colorDetectado || '',
       edad,
       sexo,
       foto: fotoReducida || null,
@@ -170,9 +172,9 @@ function RegistrarMascota({ onRegistrar, showToast }) {
       setFoto('')
       setFotosExtra([])
       setCaracteristicas('')
-      setFotoNariz('')
       setNoseFeatures(null)
-      setNarizError('')
+      setColorDetectado('')
+      setExtrayendo(false)
       setErrors({})
     }
   }
@@ -204,6 +206,30 @@ function RegistrarMascota({ onRegistrar, showToast }) {
           <label htmlFor="foto-input" className="photo-upload-label">
             {foto ? 'Cambiar foto principal' : 'Foto principal de tu mascota'}
           </label>
+
+          {/* Estado de extraccion */}
+          {foto && (
+            <div className="foto-analisis">
+              {extrayendo ? (
+                <span className="foto-analisis-text extracting">
+                  <span className="spinner" style={{
+                    width: 12, height: 12,
+                    borderTopColor: 'var(--primary)'
+                  }}></span>
+                  Analizando imagen con IA...
+                </span>
+              ) : noseFeatures ? (
+                <span className="foto-analisis-text ready">
+                  ✅ Patron visual extraido
+                  {colorDetectado && ` · Color: ${colorDetectado}`}
+                </span>
+              ) : (
+                <span className="foto-analisis-text">
+                  Sube una foto para activar la identificacion
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Fotos extra */}
@@ -318,70 +344,16 @@ function RegistrarMascota({ onRegistrar, showToast }) {
           />
         </div>
 
-        {/* Nariz IA */}
-        <div className="nose-section">
-          <div className="nose-section-header">
-            <label className="form-label" style={{ margin: 0 }}>
-              Huella nasal (opcional)
-            </label>
-            <span className="nose-badge">IA</span>
+        {/* Info IA */}
+        <div className="ia-info-section">
+          <div className="ia-info-header">
+            <span className="ia-badge">IA</span>
+            <span className="ia-info-title">Identificacion visual automatica</span>
           </div>
-          <p className="nose-desc">
-            Foto close-up de la nariz para identificacion con inteligencia artificial.
+          <p className="ia-info-desc">
+            Al subir la foto, la IA extrae el patron visual y color de tu mascota
+            automaticamente. Esto permite comparar con mascotas perdidas.
           </p>
-
-          <div className="nose-upload-area">
-            <div
-              className="nose-preview"
-              onClick={() => narizRef.current?.click()}
-            >
-              {fotoNariz ? (
-                <img src={fotoNariz} alt="Nariz" />
-              ) : (
-                <span className="nose-placeholder">👃</span>
-              )}
-            </div>
-
-            <input
-              ref={narizRef}
-              type="file"
-              accept="image/*"
-              onChange={manejarFotoNariz}
-              style={{ display: 'none' }}
-            />
-
-            <div className="nose-status">
-              {!fotoNariz && (
-                <span className="nose-status-text">Sin foto de nariz</span>
-              )}
-              {fotoNariz && extrayendo && (
-                <span className="nose-status-text extracting">
-                  <span className="spinner" style={{
-                    width: 12, height: 12,
-                    borderTopColor: 'var(--primary)'
-                  }}></span>
-                  Extrayendo patron...
-                </span>
-              )}
-              {fotoNariz && !extrayendo && noseFeatures && (
-                <span className="nose-status-text ready">
-                  Patron extraido ✓
-                </span>
-              )}
-              {fotoNariz && !extrayendo && narizError && (
-                <span className="nose-status-text error">{narizError}</span>
-              )}
-              {fotoNariz && (
-                <button
-                  className="btn btn-glass btn-sm"
-                  style={{ marginTop: 8 }}
-                  onClick={limpiarNariz}
-                >
-                  Quitar foto
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
         {/* Boton guardar */}

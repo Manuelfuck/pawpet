@@ -147,7 +147,7 @@ function App() {
       }
     }
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('mascotas')
       .insert({
         user_id: user.id,
@@ -163,15 +163,27 @@ function App() {
         nose_features: mascota.noseFeatures || [],
         perdida: false
       })
+      .select()
 
     if (error) {
-      showToast('Error al guardar', 'error')
+      console.error('Error guardando mascota:', error)
+      showToast('Error al guardar: ' + error.message, 'error')
       return false
     }
 
-    await cargarMascotas()
+        // Agregar al estado local instantaneamente
+    if (data && data.length > 0) {
+      const nueva = transformMascota(data[0])
+      nueva.avistamientos = []
+      setMascotas(prev => [nueva, ...prev])
+    }
+
+    // Refrescar perdidas en background
+    cargarTodasPerdidas()
+
     showToast(`${mascota.nombre} registrado`, 'success')
     return true
+  
   }
 
   async function eliminarMascota(id) {
